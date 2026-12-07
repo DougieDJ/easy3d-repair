@@ -1,0 +1,9 @@
+numpy
+scipy
+trimesh
+networkx
+gmsh
+usd-core
+assimp-py
+pycollada
+lxml

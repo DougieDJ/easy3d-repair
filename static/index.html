@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy 3D Repair</title>
+<style>
+  :root{
+    --bg:#f6f6f4; --card:#fff; --ink:#1c1c1a; --muted:#6b6b66; --line:#e2e2dd;
+    --accent:#2f6fed; --good:#1f8a4c; --bad:#c23a2b; --warn:#b7791f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#161614; --card:#1f1f1c; --ink:#ecece8; --muted:#9a9a93; --line:#33332f;
+           --accent:#6b9bff; --good:#4cc07e; --bad:#ef7a6c; --warn:#e0b04f; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  main{max-width:820px;margin:0 auto;padding:32px 16px 64px}
+  h1{font-size:26px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 24px}
+  #drop{border:2px dashed var(--line);border-radius:14px;background:var(--card);
+        padding:40px 16px;text-align:center;cursor:pointer;transition:.15s}
+  #drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+  #drop b{font-size:17px}
+  #drop small{display:block;color:var(--muted);margin-top:6px}
+  details{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  summary{cursor:pointer;font-weight:600}
+  .opt{display:flex;gap:10px;align-items:center;margin:12px 0 0;flex-wrap:wrap}
+  .opt input[type=number]{width:90px;padding:5px 8px;border:1px solid var(--line);
+       border-radius:6px;background:var(--bg);color:var(--ink)}
+  .opt .hint{color:var(--muted);font-size:13px;flex-basis:100%}
+  .job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+  .head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+  .name{font-weight:600;word-break:break-all}
+  .status{font-size:13px;color:var(--muted)}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  .bar.busy i{width:100%;animation:pulse 1.2s ease-in-out infinite;opacity:.6}
+  @keyframes pulse{50%{opacity:.2}}
+  .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600}
+  .badge.ok{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+  .badge.fail{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500}
+  td.num{font-variant-numeric:tabular-nums}
+  td.fixed{color:var(--good);font-weight:600}
+  td.stillbad{color:var(--bad);font-weight:600}
+  ul.steps{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
+  .dl{display:inline-block;margin-top:12px;padding:8px 16px;border-radius:8px;
+      background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+  .err{color:var(--bad);margin-top:8px}
+  .warn{color:var(--warn);margin-top:8px;font-size:14px}
+  .tracker{position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);
+           border-radius:12px;padding:14px 16px;margin:16px 0;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+  .tracker .big{font-size:20px;font-weight:700}
+  .tracker .sub2{color:var(--muted);font-size:13px;margin-top:2px}
+  .tracker .bar{height:8px;margin-top:10px}
+  .tracker .bar i{transition:width .3s}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .row input[type=number],.row select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;
+           background:var(--bg);color:var(--ink);font:inherit}
+  .row input[type=number]{width:70px}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 16px;font-weight:600;
+         background:var(--accent);color:#fff}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+  button:disabled{opacity:.5;cursor:default}
+  .note{color:var(--muted);font-size:13px;margin-top:8px}
+  .job details{border:0;padding:0;margin:8px 0 0;background:none}
+  .job summary{font-weight:500;color:var(--muted);font-size:14px}
+  .job.small{padding:12px 16px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Easy 3D Repair (Bulk)</h1>
+  <p class="sub">Drop in models that slicers complain about. Runs entirely on this computer — nothing is uploaded anywhere.</p>
+
+  <div id="drop">
+    <b>Drop your 3D files here</b>
+    <small>STL · 3MF · AMF · PLY · STEP · IGES · OBJ · FBX · glTF/GLB · USD · WRL · DAE · DXF · BLEND<br>or click to choose · dozens of files at once is fine</small>
+    <input id="file" type="file" multiple hidden accept=".stl,.3mf,.amf,.ply,.step,.stp,.iges,.igs,.obj,.fbx,.gltf,.glb,.usd,.usdc,.usda,.usdz,.wrl,.wrz,.dae,.dxf,.blend,.off">
+  </div>
+
+  <details>
+    <summary>Options</summary>
+    <div class="opt">
+      <label>Leave holes larger than
+        <input id="maxHole" type="number" min="0" step="1" placeholder="none"> mm
+        open</label>
+      <span class="hint">Default fills every hole. Large openings (e.g. a model cut flat at the bottom) get a simple flat-ish patch; set a limit if you'd rather keep big openings and only fix small defects.</span>
+    </div>
+    <div class="opt">
+      <label><input id="keepSmall" type="checkbox"> Keep tiny separate parts</label>
+      <span class="hint">By default, small floating specks (under 500 triangles and about 1% of the model's size) are deleted as debris. Tick this if your model has genuine tiny parts, like loose eyes or rivets.</span>
+    </div>
+  </details>
+
+  <div id="tracker" class="tracker" hidden>
+    <div class="big" id="tCount">0 of 0 complete</div>
+    <div class="sub2" id="tDetail"></div>
+    <div class="bar"><i id="tFill"></i></div>
+    <div id="tDone" hidden>
+      <div class="row">
+        <label>Download format
+          <select id="outFmt"><option value="stl">STL</option></select></label>
+        <label>Wait <input id="gap" type="number" min="1" value="15"> seconds between files</label>
+        <button id="dlAll">Download all</button>
+        <button class="ghost" id="clear">Clear list</button>
+      </div>
+      <div class="note" id="dlStatus">Files download one at a time, so nothing piles up in memory.
+        Your browser may ask once to allow multiple downloads &mdash; choose Allow.
+        Copies are also kept in the app's <b>fixed</b> folder.</div>
+    </div>
+  </div>
+  <div id="jobs"></div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const drop = $('#drop'), input = $('#file'), jobs = $('#jobs');
+let queue = Promise.resolve();
+
+drop.onclick = () => input.click();
+input.onchange = () => { add(input.files); input.value = ''; };
+['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => add(ev.dataTransfer.files));
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n == null ? '—' : Number(n).toLocaleString();
+
+const jobsList = [];   // {el, file, state:'queued'|'running'|'ok'|'problems'|'failed', r}
+let downloading = false, stopDl = false;
+
+function add(files){
+  for (const f of files){
+    const el = document.createElement('div');
+    el.className = 'job';
+    el.innerHTML = `<div class="head"><span class="name">${esc(f.name)}</span><span class="status">Queued…</span></div>
+                    <div class="bar"><i></i></div><div class="body"></div>`;
+    jobs.append(el);
+    const job = {el, file: f, state: 'queued', r: null};
+    jobsList.push(job);
+    queue = queue.then(() => run(job)).catch(() => {});
+  }
+  updateTracker();
+}
+
+function updateTracker(){
+  const total = jobsList.length;
+  $('#tracker').hidden = total === 0;
+  if (!total) return;
+  const c = {queued:0, running:0, ok:0, problems:0, failed:0};
+  jobsList.forEach(j => c[j.state]++);
+  const done = c.ok + c.problems + c.failed;
+  $('#tCount').textContent = done === total
+      ? `All done — ${done} of ${total} complete`
+      : `${done} of ${total} complete`;
+  const bits = [];
+  if (c.running) { const cur = jobsList.find(j => j.state === 'running'); bits.push(`Working on ${cur.file.name}`); }
+  bits.push(`${c.ok} repaired`);
+  if (c.problems) bits.push(`${c.problems} still have problems`);
+  if (c.failed) bits.push(`${c.failed} failed`);
+  $('#tDetail').textContent = bits.join(' · ');
+  $('#tFill').style.width = (done / total * 100) + '%';
+  const finished = done === total;
+  $('#tDone').hidden = !finished;
+  const n = jobsList.filter(j => j.r).length;
+  $('#dlAll').textContent = n === 1 ? 'Download file' : `Download all ${n} files`;
+  $('#dlAll').disabled = n === 0 && !downloading;
+}
+
+function run(job){
+  const file = job.file, el = job.el;
+  job.state = 'running'; updateTracker();
+  return new Promise(resolve => {
+    const status = el.querySelector('.status'), bar = el.querySelector('.bar'),
+          fill = bar.querySelector('i'), body = el.querySelector('.body');
+    const finish = (state) => { job.state = state; updateTracker(); resolve(); };
+    const p = new URLSearchParams({name: file.name});
+    const mh = $('#maxHole').value; if (mh) p.set('max_hole', mh);
+    if ($('#keepSmall').checked) p.set('keep_small', '1');
+
+    const x = new XMLHttpRequest();
+    x.open('POST', '/repair?' + p);
+    x.upload.onprogress = e => {
+      if (e.lengthComputable){ status.textContent = `Uploading ${Math.round(e.loaded/e.total*100)}%`;
+                               fill.style.width = (e.loaded/e.total*100) + '%'; }
+    };
+    x.upload.onload = () => { status.textContent = 'Repairing… (big models take a minute)'; bar.classList.add('busy'); };
+    x.onerror = () => { bar.remove(); status.textContent = 'Failed';
+                        body.innerHTML = '<div class="err">Could not reach the local server.</div>'; finish('failed'); };
+    x.onload = () => {
+      bar.remove();
+      let r; try { r = JSON.parse(x.responseText); } catch { r = {error: 'Bad response'}; }
+      if (x.status !== 200){ status.textContent = 'Failed';
+        body.innerHTML = `<div class="err">${esc(r.error || 'Error')}</div>`; return finish('failed'); }
+      job.r = r;
+      status.innerHTML = `<span class="badge ${r.ok ? 'ok' : 'fail'}">${r.ok ? 'Watertight ✓' : 'Still has problems'}</span>`;
+      body.innerHTML = `<details ${jobsList.length === 1 ? 'open' : ''}><summary>Details</summary>${render(r)}</details>`;
+      finish(r.ok ? 'ok' : 'problems');
+    };
+    x.send(file);
+  });
+}
+
+// ---- download everything, one file at a time with a pause between
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function triggerDownload(r){
+  const a = document.createElement('a');
+  a.href = '/download/' + r.id; a.download = r.download_name; a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+$('#dlAll').onclick = async () => {
+  if (downloading){ stopDl = true; return; }
+  const list = jobsList.filter(j => j.r).map(j => j.r);
+  if (!list.length) return;
+  const gap = Math.max(1, Number($('#gap').value) || 15);
+  downloading = true; stopDl = false;
+  const btn = $('#dlAll'), st = $('#dlStatus');
+  btn.textContent = 'Stop downloading';
+  for (let i = 0; i < list.length && !stopDl; i++){
+    triggerDownload(list[i]);
+    st.textContent = `Downloaded ${i + 1} of ${list.length}: ${list[i].download_name}`;
+    if (i === list.length - 1) break;
+    for (let s = gap; s > 0 && !stopDl; s--){
+      st.textContent = `Downloaded ${i + 1} of ${list.length} — next file in ${s}s…`;
+      await sleep(1000);
+    }
+  }
+  st.textContent = stopDl ? 'Stopped. Click the button to start again.' : `Finished — ${list.length} file(s) downloaded.`;
+  downloading = false; stopDl = false;
+  updateTracker();
+};
+$('#clear').onclick = () => {
+  if (downloading) return;
+  jobsList.splice(0).forEach(j => j.el.remove());
+  updateTracker();
+};
+
+function render(r){
+  const b = r.before, a = r.after, s = r.steps;
+  const rows = [
+    ['Open edges (holes)', 'open_edges'],
+    ['Non-manifold edges', 'non_manifold_edges'],
+    ['Flipped-face conflicts', 'flipped_face_conflicts'],
+    ['Duplicate faces', 'duplicate_faces'],
+    ['Zero-area faces', 'zero_area_faces'],
+    ['Separate shells', 'shells'],
+    ['Triangles', 'triangles'],
+  ].map(([label, k]) => {
+    const cls = (k==='shells'||k==='triangles') ? '' : (a[k] === 0 && b[k] > 0 ? 'fixed' : (a[k] > 0 ? 'stillbad' : ''));
+    return `<tr><td>${label}</td><td class="num">${fmt(b[k])}</td><td class="num ${cls}">${fmt(a[k])}</td></tr>`;
+  }).join('');
+  const list = [];
+  if (s.stray_shells_removed || s.leftover_fragments_removed)
+    list.push(`Removed ${s.stray_shells_removed + s.leftover_fragments_removed} tiny floating fragment(s)`);
+  if (s.duplicate_or_degenerate_faces_removed) list.push(`Removed ${fmt(s.duplicate_or_degenerate_faces_removed)} duplicate/degenerate face(s)`);
+  if (s.bad_faces_cut_out) list.push(`Cut out ${fmt(s.bad_faces_cut_out)} faulty (flipped / non-manifold) face(s)`);
+  if (s.holes_filled) list.push(`Filled ${s.holes_filled} hole(s), largest ≈ ${s.largest_hole_filled_mm} mm`);
+  if (s.normals_inverted_globally) list.push('Turned the model right-side-out (normals were inverted)');
+  if (!list.length) list.push('Nothing needed fixing');
+  (r.load_notes || []).forEach(n => list.push(n));
+  const warn = [];
+  if (s.holes_skipped_too_large) warn.push(`${s.holes_skipped_too_large} large hole(s) were left open (over your size limit).`);
+  if (s.largest_hole_filled_mm > 15) warn.push(`A hole of about ${s.largest_hole_filled_mm} mm was filled with a simple patch — check that area looks right.`);
+  if (a.shells > 1) warn.push(`The model has ${a.shells} separate shells. That's fine for multi-part models; if it should be one piece, small gaps may need fixing in your modelling tool.`);
+  return `
+    <table><tr><th></th><th>Before</th><th>After</th></tr>${rows}
+    <tr><td>Size (mm)</td><td></td><td class="num">${r.size_mm.join(' × ')}</td></tr></table>
+    <ul class="steps">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${warn.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('')}
+    <a class="dl" href="/download/${r.id}" download="${esc(r.download_name)}">Download ${esc(r.download_name)}</a>
+    ${r.saved_to ? `<div class="status" style="margin-top:8px">Also saved on your computer at ${esc(r.saved_to)}</div>` : ''}`;
+}
+</script>
+</body>
+</html>
